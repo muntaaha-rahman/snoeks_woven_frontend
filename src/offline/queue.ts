@@ -1,5 +1,5 @@
 import { openDB, type DBSchema } from "idb";
-import { createVisit, NetworkError } from "../api/client";
+import { ApiError, createVisit, NetworkError } from "../api/client";
 import type { VisitInput } from "../api/types";
 
 interface QueueItem {
@@ -67,6 +67,10 @@ export async function flushQueue(): Promise<void> {
       } catch (err) {
         if (err instanceof NetworkError) {
           break; // still offline, stop and try again next time
+        }
+        // Not signed in, or the server is having trouble: the measurement is fine, keep it.
+        if (err instanceof ApiError && ([401, 403, 429].includes(err.status) || err.status >= 500)) {
+          break;
         }
         // A non-network error (e.g. validation) would just repeat forever; drop it
         // rather than block the rest of the queue, but keep it discoverable via console.

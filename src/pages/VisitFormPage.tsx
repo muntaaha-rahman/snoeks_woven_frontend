@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { createVisit, getVisit, NetworkError, updateVisit } from "../api/client";
+import { ApiError, createVisit, getVisit, NetworkError, updateVisit } from "../api/client";
 import { emptyRoom, emptyVisit } from "../api/defaults";
 import type { VisitInput } from "../api/types";
 import { RoomEditor } from "../components/RoomEditor";
@@ -60,6 +60,8 @@ export function VisitFormPage() {
         navigate("/", { state: { queued: true } });
         return;
       }
+      // The sign-in screen takes over; the form stays filled in for another save.
+      if (err instanceof ApiError && err.status === 401) return;
       setError(err instanceof Error ? err.message : t("form.saveError"));
     } finally {
       setSaving(false);

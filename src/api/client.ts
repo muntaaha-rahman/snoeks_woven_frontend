@@ -26,11 +26,19 @@ export class ApiError extends Error {
 /** Thrown when a request never reached the server (offline / DNS / connection refused). */
 export class NetworkError extends Error {}
 
+let unauthorizedHandler: () => void = () => {};
+
+/** Called when the server says the session is missing or has expired. */
+export function setUnauthorizedHandler(handler: () => void) {
+  unauthorizedHandler = handler;
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${API_BASE}${withLang(path)}`, {
       ...options,
+      credentials: "include",
       headers: { "Content-Type": "application/json", ...options.headers },
     });
   } catch {
@@ -38,6 +46,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }
 
   if (!response.ok) {
+    // A 401 from /auth/login only means a wrong password.
+    if (response.status === 401 && path !== "/auth/login") unauthorizedHandler();
     const body = await response.text();
     throw new ApiError(response.status, body || response.statusText);
   }
@@ -45,6 +55,18 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     return undefined as T;
   }
   return response.json() as Promise<T>;
+}
+
+export function getSession(): Promise<{ email: string }> {
+  return request<{ email: string }>("/auth/me");
+}
+
+export function login(email: string, password: string): Promise<{ email: string }> {
+  return request<{ email: string }>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+}
+
+export function logout(): Promise<void> {
+  return request<void>("/auth/logout", { method: "POST" });
 }
 
 export interface VisitFilters {
@@ -99,11 +121,12 @@ export async function uploadPhoto(ownerType: string, ownerId: string, file: File
 
   let response: Response;
   try {
-    response = await fetch(`${uploadUrl()}?${params.toString()}`, { method: "POST", body: form });
+    response = await fetch(`${uploadUrl()}?${params.toString()}`, { method: "POST", body: form, credentials: "include" });
   } catch {
     throw new NetworkError("Could not reach the server to upload the photo");
   }
   if (!response.ok) {
+    if (response.status === 401) unauthorizedHandler();
     throw new ApiError(response.status, await response.text());
   }
   return response.json();

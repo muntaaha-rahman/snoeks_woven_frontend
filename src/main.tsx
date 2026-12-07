@@ -3,14 +3,14 @@ import { createRoot } from "react-dom/client";
 import "./index.css";
 import App from "./App.tsx";
 import { I18nProvider } from "./i18n/I18nContext";
-import { flushQueue } from "./offline/queue";
-
-flushQueue();
+import { AuthGate } from "./auth/AuthGate";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <I18nProvider>
-      <App />
+      <AuthGate>
+        <App />
+      </AuthGate>
     </I18nProvider>
   </StrictMode>,
 );
