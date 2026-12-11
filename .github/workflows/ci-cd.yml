@@ -1,0 +1,44 @@
+name: ci-cd
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # Pull requests and main: always on GitHub-hosted runners, never on the production server.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx tsc -b
+      - run: npx oxlint
+      - run: npm run build
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --build-arg VITE_API_BASE_URL=https://api.ikwilbij.snoekswonen.nl -t snoeks-frontend-ci .
+
+  # Only after both jobs above succeeded, only for a push to main (never for pull
+  # requests, so code from a fork can never reach the self-hosted runner).
+  deploy:
+    needs: [test, docker-build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, snoeks-prod]
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      # The script lives on the server and is maintained by Snoeks Wonen IT.
+      - run: /srv/snoeks/deploy.sh frontend "$GITHUB_SHA"
